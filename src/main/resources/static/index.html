@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>天气与空气质量</title>
+  <script src="https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 16px; font-family: "Microsoft YaHei", sans-serif; background: #f5f7fa; color: #333; }
+    h1 { font-size: 1.25rem; margin: 0 0 12px; }
+    .box { background: #fff; border-radius: 8px; padding: 16px; margin-bottom: 16px; box-shadow: 0 1px 4px rgba(0,0,0,.08); }
+    .hero { display: flex; flex-wrap: wrap; gap: 16px; align-items: baseline; justify-content: space-between; }
+    .temp { font-size: 2.5rem; font-weight: 700; }
+    .muted { color: #666; font-size: 0.875rem; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; margin-top: 12px; }
+    .item { border: 1px solid #eee; border-radius: 6px; padding: 8px 10px; }
+    .item b { display: block; font-size: 0.75rem; color: #888; font-weight: normal; }
+    #chart { width: 100%; height: 360px; }
+    .err { color: #c00; font-size: 0.875rem; margin-top: 8px; }
+  </style>
+</head>
+<body>
+  <h1>天气与空气质量探测</h1>
+
+  <div class="box">
+    <div class="hero">
+      <div>
+        <div id="city">加载中…</div>
+        <div class="muted" id="time"></div>
+      </div>
+      <div style="text-align:right">
+        <div id="sky"></div>
+        <div class="temp" id="temp"></div>
+        <div class="muted" id="aqi"></div>
+      </div>
+    </div>
+    <div class="grid" id="grid"></div>
+    <div class="err" id="wErr"></div>
+  </div>
+
+  <div class="box">
+    <div class="muted" style="margin-bottom:8px">未来7天：最高温 / 最低温 / 湿度</div>
+    <div id="chart"></div>
+    <div class="err" id="cErr"></div>
+  </div>
+
+  <script>
+    async function api(path) {
+      const r = await fetch(path);
+      const j = await r.json();
+      if (j.code !== 200) throw new Error(j.msg || "错误");
+      return j.data;
+    }
+
+    function row(label, val) {
+      const d = document.createElement("div");
+      d.className = "item";
+      d.innerHTML = "<b>" + label + "</b>" + (val ?? "--");
+      return d;
+    }
+
+    api("/api/weather").then(function (w) {
+      document.getElementById("city").textContent = w.cityName || "--";
+      document.getElementById("time").textContent = "观测时间：" + (w.obsTime || "--");
+      document.getElementById("sky").textContent = (w.text || "--") + " · 体感 " + (w.feelsLike || "--") + "°C";
+      document.getElementById("temp").textContent = (w.temp || "--") + "°C";
+      document.getElementById("aqi").textContent = "AQI " + (w.aqi || "--") + " · " + (w.category || "--");
+
+      var g = document.getElementById("grid");
+      [
+        ["湿度", (w.humidity || "--") + "%"],
+        ["气压", (w.pressure || "--") + " hPa"],
+        ["风向", (w.windDir || "--") + " " + (w.windScale || "--") + "级"],
+        ["能见度", (w.vis || "--") + " km"],
+        ["PM2.5", w.pm25 || "--"],
+        ["PM10", w.pm10 || "--"],
+        ["NO₂", w.no2 || "--"],
+        ["O₃", w.o3 || "--"],
+        ["SO₂", w.so2 || "--"]
+      ].forEach(function (x) { g.appendChild(row(x[0], x[1])); });
+    }).catch(function (e) { document.getElementById("wErr").textContent = e.message; });
+
+    api("/api/dailyArr").then(function (d) {
+      echarts.init(document.getElementById("chart")).setOption({
+        tooltip: { trigger: "axis" },
+        legend: { data: ["最高温", "最低温", "湿度"] },
+        xAxis: { type: "category", data: d.dates || [] },
+        yAxis: [
+          { type: "value", name: "°C" },
+          { type: "value", name: "%", max: 100 }
+        ],
+        series: [
+          { name: "最高温", type: "line", smooth: true, data: (d.maxTemps || []).map(Number) },
+          { name: "最低温", type: "line", smooth: true, data: (d.minTemps || []).map(Number) },
+          { name: "湿度", type: "line", smooth: true, yAxisIndex: 1, data: (d.humidity || []).map(Number) }
+        ]
+      });
+    }).catch(function (e) { document.getElementById("cErr").textContent = e.message; });
+  </script>
+</body>
+</html>
